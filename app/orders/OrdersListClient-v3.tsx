@@ -611,8 +611,8 @@ export default function OrdersListClientV3() {
 
     // Shift+click: extend selection from anchor to clicked cell
     if (e.shiftKey && cellDragState.anchorCell) {
-      const [startOrderId, startField] = cellDragState.anchorCell.split('-');
-      const [currentOrderId, currentField] = cellId.split('-');
+      const [startOrderId, startField] = cellDragState.anchorCell.split('___');
+      const [currentOrderId, currentField] = cellId.split('___');
 
       const startOrderIndex = orders.findIndex(o => o.id === startOrderId);
       const currentOrderIndex = orders.findIndex(o => o.id === currentOrderId);
@@ -652,8 +652,8 @@ export default function OrdersListClientV3() {
       }
 
       // Parse start and current cell IDs
-      const [startOrderId, startField] = cellDragState.startCell.split('-');
-      const [currentOrderId, currentField] = cellId.split('-');
+      const [startOrderId, startField] = cellDragState.startCell.split('___');
+      const [currentOrderId, currentField] = cellId.split('___');
 
       // Find indices in orders
       const startOrderIndex = orders.findIndex(o => o.id === startOrderId);
@@ -727,7 +727,7 @@ export default function OrdersListClientV3() {
 
               selectedCells.forEach(cellId => {
                 console.log('  📌 CellId:', cellId);
-                const [orderId, field] = cellId.split('-');
+                const [orderId, field] = cellId.split('___');
                 console.log('  📌 Parsed - OrderId:', orderId, 'Type:', typeof orderId, 'Field:', field);
 
                 const order = orders.find(o => {
@@ -797,7 +797,7 @@ export default function OrdersListClientV3() {
               const updateMap = new Map<string, any>();
 
               selectedArray.forEach((cellId, index) => {
-                const [orderId, field] = cellId.split('-');
+                const [orderId, field] = cellId.split('___');
                 const clipboardValue = clipboard[index % clipboard.length]?.value;
 
                 console.log(`  Pasting into ${field}:`, clipboardValue);
@@ -872,7 +872,7 @@ export default function OrdersListClientV3() {
 
                 // Apply values to selected cells
                 selectedArray.forEach((cellId, index) => {
-                  const [orderId, field] = cellId.split('-');
+                  const [orderId, field] = cellId.split('___');
                   const value = values[index % values.length] || '';
 
                   if (!updateMap.has(orderId)) {
@@ -912,7 +912,7 @@ export default function OrdersListClientV3() {
                 const updateMap = new Map<string, any>();
 
                 selectedArray.forEach((cellId, index) => {
-                  const [orderId, field] = cellId.split('-');
+                  const [orderId, field] = cellId.split('___');
                   const clipboardValue = clipboard[index % clipboard.length]?.value;
 
                   if (clipboardValue !== undefined) {
@@ -2087,7 +2087,7 @@ function EditableCell({
 }) {
   const isEditing = editing?.orderId === order.id && editing?.field === field;
   const value = (order as any)[field] || '';
-  const cellId = `${order.id}-${field}`;
+  const cellId = `${order.id}___${field}`;
   const isSelected = selectedCells?.has(cellId);
   const formatting = cellFormatting?.[cellId] || {};
 
