@@ -728,13 +728,24 @@ export default function OrdersListClientV3() {
                   copiedData.push({ cellId, value: (order as any)[field] });
                 }
               });
+
+              // Save to internal clipboard
               setClipboard(copiedData);
 
               // Also copy to system clipboard as tab-separated values
-              const textToCopy = copiedData.map(d => d.value || '').join('\t');
-              navigator.clipboard.writeText(textToCopy).catch(() => {});
+              const textToCopy = copiedData.map(d => String(d.value || '')).join('\t');
 
-              alert(`📋 Copied ${selectedCells.size} cells!`);
+              // Try to copy to system clipboard
+              navigator.clipboard.writeText(textToCopy).then(() => {
+                console.log('✅ Copied to system clipboard:', textToCopy);
+                alert(`📋 Copied ${selectedCells.size} cells!`);
+              }).catch((err) => {
+                console.error('❌ Clipboard write failed:', err);
+                // Even if system clipboard fails, internal clipboard still works
+                alert(`📋 Copied ${selectedCells.size} cells to internal clipboard!\n(System clipboard not available)`);
+              });
+            } else {
+              alert('⚠️ Please select cells first!');
             }
             break;
 
