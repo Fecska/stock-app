@@ -189,16 +189,27 @@ export default function OrdersListClientV3() {
   useEffect(() => {
     if (!currentUser) return;
 
+    let isSubscribed = true;
+    let hasErrored = false;
+
     console.log('🔌 Setting up realtime subscription...');
+
     const channel = supabase
-      .channel('orders-realtime')
+      .channel('orders-realtime', {
+        config: {
+          broadcast: { self: true },
+          presence: { key: currentUser.id },
+        },
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+        if (!isSubscribed) return;
         console.log('📡 Realtime update received:', payload.eventType);
         // Reload orders on any database change
         setLoading(true);
         supabase.from('orders').select('*')
           .order('created_at', { ascending: true })
           .then(({ data, error }) => {
+            if (!isSubscribed) return;
             if (error) {
               console.error('Error reloading orders:', error);
             } else {
@@ -208,6 +219,7 @@ export default function OrdersListClientV3() {
           });
       })
       .on('presence', { event: 'sync' }, () => {
+        if (!isSubscribed) return;
         const state = channel.presenceState();
         const newPresence = new Map<string, {userId: string, userEmail: string}>();
         Object.values(state).forEach((presences: any) => {
@@ -222,18 +234,31 @@ export default function OrdersListClientV3() {
         });
         setPresence(newPresence);
       })
-      .subscribe(async (status, err) => {
+      .subscribe(async (status) => {
+        if (!isSubscribed) return;
+
         if (status === 'SUBSCRIBED') {
           console.log('✅ Realtime connected successfully');
-          await channel.track({
-            user_id: currentUser.id,
-            user_email: currentUser.email,
-            online_at: new Date().toISOString(),
-          });
+          hasErrored = false;
+          try {
+            await channel.track({
+              user_id: currentUser.id,
+              user_email: currentUser.email,
+              online_at: new Date().toISOString(),
+            });
+          } catch (e) {
+            console.error('Error tracking presence:', e);
+          }
         } else if (status === 'CHANNEL_ERROR') {
-          console.error('❌ Realtime channel error:', err);
+          if (!hasErrored) {
+            console.error('❌ Realtime connection failed. The app will still work, but real-time updates are disabled.');
+            hasErrored = true;
+          }
         } else if (status === 'TIMED_OUT') {
-          console.warn('⏱️ Realtime connection timed out');
+          if (!hasErrored) {
+            console.warn('⏱️ Realtime connection timed out. Continuing without real-time updates.');
+            hasErrored = true;
+          }
         } else if (status === 'CLOSED') {
           console.log('🔌 Realtime connection closed');
         }
@@ -241,6 +266,7 @@ export default function OrdersListClientV3() {
 
     return () => {
       console.log('🔌 Cleaning up realtime subscription...');
+      isSubscribed = false;
       supabase.removeChannel(channel);
     };
   }, [currentUser]);
