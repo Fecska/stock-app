@@ -732,10 +732,18 @@ export default function OrdersListClientV3() {
             }
             break;
 
-          case 'v': // Paste into selected cells
+          case 'v': // Paste from clipboard (Excel/system clipboard)
             e.preventDefault();
-            if (clipboard.length > 0 && selectedCells.size > 0) {
-              if (!confirm(`Paste ${clipboard.length} values into ${selectedCells.size} selected cells?`)) {
+
+            // Try to read from system clipboard first (for Excel paste)
+            navigator.clipboard.readText().then(async (clipboardText) => {
+              if (!clipboardText && clipboard.length === 0) {
+                alert('⚠️ Clipboard is empty!');
+                return;
+              }
+
+              if (selectedCells.size === 0) {
+                alert('⚠️ Please select cells first!');
                 return;
               }
 
@@ -744,20 +752,46 @@ export default function OrdersListClientV3() {
               setHistoryIndex(prev => prev + 1);
 
               const selectedArray = Array.from(selectedCells);
-
-              // Update local state
               const updateMap = new Map<string, any>();
-              selectedArray.forEach((cellId, index) => {
-                const [orderId, field] = cellId.split('-');
-                const clipboardValue = clipboard[index % clipboard.length]?.value;
-                if (clipboardValue !== undefined) {
+
+              // If we have clipboard text (from Excel or system), parse it
+              if (clipboardText) {
+                // Split by rows (newlines) and columns (tabs)
+                const rows = clipboardText.split('\n').filter(row => row.trim());
+                const values: string[] = [];
+
+                // Flatten the 2D data into a 1D array
+                rows.forEach(row => {
+                  const cols = row.split('\t');
+                  values.push(...cols);
+                });
+
+                // Apply values to selected cells
+                selectedArray.forEach((cellId, index) => {
+                  const [orderId, field] = cellId.split('-');
+                  const value = values[index % values.length] || '';
+
                   if (!updateMap.has(orderId)) {
                     updateMap.set(orderId, {});
                   }
-                  updateMap.get(orderId)[field] = clipboardValue;
-                }
-              });
+                  updateMap.get(orderId)[field] = value;
+                });
+              } else if (clipboard.length > 0) {
+                // Use internal clipboard
+                selectedArray.forEach((cellId, index) => {
+                  const [orderId, field] = cellId.split('-');
+                  const clipboardValue = clipboard[index % clipboard.length]?.value;
 
+                  if (clipboardValue !== undefined) {
+                    if (!updateMap.has(orderId)) {
+                      updateMap.set(orderId, {});
+                    }
+                    updateMap.get(orderId)[field] = clipboardValue;
+                  }
+                });
+              }
+
+              // Update local state
               setOrders(prevOrders =>
                 prevOrders.map(order => {
                   const updates = updateMap.get(order.id);
@@ -765,24 +799,24 @@ export default function OrdersListClientV3() {
                 })
               );
 
-              // Update database asynchronously
-              (async () => {
-                try {
-                  for (const [orderId, fields] of updateMap.entries()) {
-                    for (const [field, value] of Object.entries(fields)) {
-                      await supabase
-                        .from('orders')
-                        .update({ [field]: value })
-                        .eq('id', orderId);
-                    }
+              // Update database
+              try {
+                for (const [orderId, fields] of updateMap.entries()) {
+                  for (const [field, value] of Object.entries(fields)) {
+                    await supabase
+                      .from('orders')
+                      .update({ [field]: value })
+                      .eq('id', orderId);
                   }
-                  alert(`✅ Pasted into ${selectedArray.length} cells!`);
-                } catch (error) {
-                  console.error('Paste error:', error);
-                  alert('❌ Error during paste operation.');
                 }
-              })();
-            }
+                alert(`✅ Pasted into ${selectedArray.length} cells!`);
+              } catch (error) {
+                console.error('Paste error:', error);
+                alert('❌ Error during paste operation.');
+              }
+            }).catch(() => {
+              alert('❌ Could not read from clipboard. Please allow clipboard access.');
+            });
             break;
 
           case 'z': // Undo
@@ -1147,81 +1181,6 @@ export default function OrdersListClientV3() {
             alert('Formatting saved! ✅');
           }} style={{ padding: '6px 12px', border: '1px solid #ddd', borderRadius: 6, cursor: 'pointer', background: '#4caf50', color: 'white', fontWeight: 600 }}>
             💾 Save
-          </button>
-
-          <div style={{ borderLeft: '2px solid #ddd', height: 30, marginLeft: 8, marginRight: 8 }}></div>
-
-          {/* Bulk Edit Section */}
-          <span style={{ fontWeight: 700, marginRight: 8 }}>Bulk Edit:</span>
-          <input
-            type="text"
-            id="bulkEditValue"
-            placeholder="Enter value for all selected cells..."
-            style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', minWidth: 200 }}
-          />
-          <button onClick={async () => {
-            const input = document.getElementById('bulkEditValue') as HTMLInputElement;
-            const value = input?.value;
-
-            if (!value) {
-              alert('Please enter a value first! ⚠️');
-              return;
-            }
-
-            if (selectedCells.size === 0) {
-              alert('Please select cells first! ⚠️');
-              return;
-            }
-
-            // Confirm bulk edit
-            if (!confirm(`Are you sure you want to set ${selectedCells.size} cells to "${value}"?`)) {
-              return;
-            }
-
-            try {
-              // Collect cell updates
-              const cellUpdates: {orderId: string, field: string}[] = [];
-
-              selectedCells.forEach(cellId => {
-                const [orderId, field] = cellId.split('-');
-                const order = orders.find(o => o.id === orderId);
-
-                if (order) {
-                  cellUpdates.push({orderId, field});
-                }
-              });
-
-              // Update local state for all cells
-              setOrders(prevOrders =>
-                prevOrders.map(order => {
-                  const updatesForThisOrder = cellUpdates.filter(u => u.orderId === order.id);
-                  if (updatesForThisOrder.length > 0) {
-                    const newOrder = { ...order };
-                    updatesForThisOrder.forEach(u => {
-                      (newOrder as any)[u.field] = value;
-                    });
-                    return newOrder;
-                  }
-                  return order;
-                })
-              );
-
-              // Execute all database updates
-              for (const update of cellUpdates) {
-                await supabase
-                  .from('orders')
-                  .update({ [update.field]: value })
-                  .eq('id', update.orderId);
-              }
-
-              alert(`✅ Successfully updated ${selectedCells.size} cells!`);
-              if (input) input.value = '';
-            } catch (error) {
-              console.error('Bulk edit error:', error);
-              alert('❌ Error during bulk edit. Some updates may have failed.');
-            }
-          }} style={{ padding: '6px 12px', border: '1px solid #ddd', borderRadius: 6, cursor: 'pointer', background: '#ff9800', color: 'white', fontWeight: 600 }}>
-            ✏️ Apply to All
           </button>
         </div>
       )}
@@ -2031,10 +1990,10 @@ function EditableCell({
     <td
       style={{
         padding: 10,
-        cursor: 'text',
+        cursor: 'pointer',
         border: '1px solid #ddd',
         width,
-        userSelect: 'text',
+        userSelect: 'none',
         backgroundColor: isSelected ? '#E3F2FD' : (formatting.backgroundColor || 'transparent'),
         outline: isSelected ? '2px solid #2196F3' : 'none',
         outlineOffset: '-2px',
