@@ -732,7 +732,7 @@ export default function OrdersListClientV3() {
             }
             break;
 
-          case 'v': // Paste from clipboard (Excel/system clipboard or internal)
+          case 'v': // Paste from clipboard (internal or Excel/system clipboard)
             e.preventDefault();
 
             // Check if we have anything to paste
@@ -741,14 +741,61 @@ export default function OrdersListClientV3() {
               return;
             }
 
-            // Try to read from system clipboard first (for Excel paste)
-            navigator.clipboard.readText().then(async (clipboardText) => {
-              // Use system clipboard if it has content, otherwise use internal clipboard
-              const hasSystemClipboard = clipboardText && clipboardText.trim().length > 0;
-              const hasInternalClipboard = clipboard.length > 0;
+            // Prefer internal clipboard (for copying within the same page)
+            if (clipboard.length > 0) {
+              // Use internal clipboard
+              const selectedArray = Array.from(selectedCells);
+              const updateMap = new Map<string, any>();
 
-              // Check if we have any clipboard data
-              if (!hasSystemClipboard && !hasInternalClipboard) {
+              selectedArray.forEach((cellId, index) => {
+                const [orderId, field] = cellId.split('-');
+                const clipboardValue = clipboard[index % clipboard.length]?.value;
+
+                if (clipboardValue !== undefined) {
+                  if (!updateMap.has(orderId)) {
+                    updateMap.set(orderId, {});
+                  }
+                  updateMap.get(orderId)[field] = clipboardValue;
+                }
+              });
+
+              // Save current state for undo
+              setHistory(prev => [...prev.slice(0, historyIndex + 1), JSON.parse(JSON.stringify(orders))]);
+              setHistoryIndex(prev => prev + 1);
+
+              // Update local state
+              setOrders(prevOrders =>
+                prevOrders.map(order => {
+                  const updates = updateMap.get(order.id);
+                  return updates ? { ...order, ...updates } : order;
+                })
+              );
+
+              // Update database
+              (async () => {
+                try {
+                  for (const [orderId, fields] of updateMap.entries()) {
+                    for (const [field, value] of Object.entries(fields)) {
+                      await supabase
+                        .from('orders')
+                        .update({ [field]: value })
+                        .eq('id', orderId);
+                    }
+                  }
+                  alert(`✅ Pasted into ${selectedArray.length} cells!`);
+                } catch (error) {
+                  console.error('Paste error:', error);
+                  alert('❌ Error during paste operation.');
+                }
+              })();
+              return;
+            }
+
+            // If no internal clipboard, try system clipboard (for Excel paste)
+            navigator.clipboard.readText().then(async (clipboardText) => {
+              const hasSystemClipboard = clipboardText && clipboardText.trim().length > 0;
+
+              if (!hasSystemClipboard) {
                 alert('⚠️ Clipboard is empty!');
                 return;
               }
@@ -781,19 +828,6 @@ export default function OrdersListClientV3() {
                     updateMap.set(orderId, {});
                   }
                   updateMap.get(orderId)[field] = value;
-                });
-              } else if (hasInternalClipboard) {
-                // Use internal clipboard (for copying within the same page)
-                selectedArray.forEach((cellId, index) => {
-                  const [orderId, field] = cellId.split('-');
-                  const clipboardValue = clipboard[index % clipboard.length]?.value;
-
-                  if (clipboardValue !== undefined) {
-                    if (!updateMap.has(orderId)) {
-                      updateMap.set(orderId, {});
-                    }
-                    updateMap.get(orderId)[field] = clipboardValue;
-                  }
                 });
               }
 
