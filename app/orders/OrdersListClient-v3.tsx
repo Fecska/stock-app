@@ -732,18 +732,24 @@ export default function OrdersListClientV3() {
             }
             break;
 
-          case 'v': // Paste from clipboard (Excel/system clipboard)
+          case 'v': // Paste from clipboard (Excel/system clipboard or internal)
             e.preventDefault();
+
+            // Check if we have anything to paste
+            if (selectedCells.size === 0) {
+              alert('⚠️ Please select cells first!');
+              return;
+            }
 
             // Try to read from system clipboard first (for Excel paste)
             navigator.clipboard.readText().then(async (clipboardText) => {
-              if (!clipboardText && clipboard.length === 0) {
-                alert('⚠️ Clipboard is empty!');
-                return;
-              }
+              // Use system clipboard if it has content, otherwise use internal clipboard
+              const hasSystemClipboard = clipboardText && clipboardText.trim().length > 0;
+              const hasInternalClipboard = clipboard.length > 0;
 
-              if (selectedCells.size === 0) {
-                alert('⚠️ Please select cells first!');
+              // Check if we have any clipboard data
+              if (!hasSystemClipboard && !hasInternalClipboard) {
+                alert('⚠️ Clipboard is empty!');
                 return;
               }
 
@@ -754,8 +760,8 @@ export default function OrdersListClientV3() {
               const selectedArray = Array.from(selectedCells);
               const updateMap = new Map<string, any>();
 
-              // If we have clipboard text (from Excel or system), parse it
-              if (clipboardText) {
+              // Prefer system clipboard (for Excel/external paste)
+              if (hasSystemClipboard) {
                 // Split by rows (newlines) and columns (tabs)
                 const rows = clipboardText.split('\n').filter(row => row.trim());
                 const values: string[] = [];
@@ -776,8 +782,8 @@ export default function OrdersListClientV3() {
                   }
                   updateMap.get(orderId)[field] = value;
                 });
-              } else if (clipboard.length > 0) {
-                // Use internal clipboard
+              } else if (hasInternalClipboard) {
+                // Use internal clipboard (for copying within the same page)
                 selectedArray.forEach((cellId, index) => {
                   const [orderId, field] = cellId.split('-');
                   const clipboardValue = clipboard[index % clipboard.length]?.value;
@@ -815,7 +821,49 @@ export default function OrdersListClientV3() {
                 alert('❌ Error during paste operation.');
               }
             }).catch(() => {
-              alert('❌ Could not read from clipboard. Please allow clipboard access.');
+              // If system clipboard read fails, try internal clipboard
+              if (clipboard.length > 0) {
+                const selectedArray = Array.from(selectedCells);
+                const updateMap = new Map<string, any>();
+
+                selectedArray.forEach((cellId, index) => {
+                  const [orderId, field] = cellId.split('-');
+                  const clipboardValue = clipboard[index % clipboard.length]?.value;
+
+                  if (clipboardValue !== undefined) {
+                    if (!updateMap.has(orderId)) {
+                      updateMap.set(orderId, {});
+                    }
+                    updateMap.get(orderId)[field] = clipboardValue;
+                  }
+                });
+
+                setOrders(prevOrders =>
+                  prevOrders.map(order => {
+                    const updates = updateMap.get(order.id);
+                    return updates ? { ...order, ...updates } : order;
+                  })
+                );
+
+                (async () => {
+                  try {
+                    for (const [orderId, fields] of updateMap.entries()) {
+                      for (const [field, value] of Object.entries(fields)) {
+                        await supabase
+                          .from('orders')
+                          .update({ [field]: value })
+                          .eq('id', orderId);
+                      }
+                    }
+                    alert(`✅ Pasted into ${selectedArray.length} cells!`);
+                  } catch (error) {
+                    console.error('Paste error:', error);
+                    alert('❌ Error during paste operation.');
+                  }
+                })();
+              } else {
+                alert('⚠️ Clipboard is empty!');
+              }
             });
             break;
 
