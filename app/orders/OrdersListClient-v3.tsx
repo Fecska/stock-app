@@ -1318,8 +1318,13 @@ export default function OrdersListClientV3() {
 
       {!loading && (
         <div
-          style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 200px)', border: '1px solid #ddd' }}
-          onClick={handleTableClick}
+          tabIndex={0}
+          style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 'calc(100vh - 200px)', border: '1px solid #ddd', outline: 'none' }}
+          onClick={(e) => {
+            handleTableClick(e);
+            // Ensure this div has focus for keyboard shortcuts
+            e.currentTarget.focus();
+          }}
         >
           <table style={{
             width: '100%',
