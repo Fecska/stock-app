@@ -719,30 +719,45 @@ export default function OrdersListClientV3() {
         switch (e.key.toLowerCase()) {
           case 'c': // Copy selected cells
             e.preventDefault();
+            console.log('🔵 Ctrl+C pressed. Selected cells:', selectedCells.size);
+
             if (selectedCells.size > 0) {
               const copiedData: {cellId: string, value: any}[] = [];
               selectedCells.forEach(cellId => {
                 const [orderId, field] = cellId.split('-');
                 const order = orders.find(o => o.id === orderId);
                 if (order) {
-                  copiedData.push({ cellId, value: (order as any)[field] });
+                  const value = (order as any)[field];
+                  console.log(`  Cell ${field}:`, value);
+                  copiedData.push({ cellId, value });
                 }
               });
 
               // Save to internal clipboard
               setClipboard(copiedData);
+              console.log('📋 Internal clipboard set:', copiedData);
 
               // Also copy to system clipboard as tab-separated values
-              const textToCopy = copiedData.map(d => String(d.value || '')).join('\t');
+              const textToCopy = copiedData.map(d => {
+                const val = d.value;
+                // Convert to string, handle null/undefined
+                return val !== null && val !== undefined ? String(val) : '';
+              }).join('\t');
+
+              console.log('📝 Text to copy:', textToCopy);
 
               // Try to copy to system clipboard
+              if (textToCopy.trim() === '') {
+                alert('⚠️ Selected cells are empty! Nothing to copy.');
+                return;
+              }
+
               navigator.clipboard.writeText(textToCopy).then(() => {
-                console.log('✅ Copied to system clipboard:', textToCopy);
-                alert(`📋 Copied ${selectedCells.size} cells!`);
+                console.log('✅ Successfully copied to system clipboard');
+                alert(`📋 Copied ${selectedCells.size} cells!\nContent: "${textToCopy.substring(0, 50)}${textToCopy.length > 50 ? '...' : ''}"`);
               }).catch((err) => {
                 console.error('❌ Clipboard write failed:', err);
-                // Even if system clipboard fails, internal clipboard still works
-                alert(`📋 Copied ${selectedCells.size} cells to internal clipboard!\n(System clipboard not available)`);
+                alert(`📋 Copied ${selectedCells.size} cells to internal clipboard!\nContent: "${textToCopy.substring(0, 50)}${textToCopy.length > 50 ? '...' : ''}"\n(System clipboard not available)`);
               });
             } else {
               alert('⚠️ Please select cells first!');
@@ -751,6 +766,7 @@ export default function OrdersListClientV3() {
 
           case 'v': // Paste from clipboard (internal or Excel/system clipboard)
             e.preventDefault();
+            console.log('🔵 Ctrl+V pressed. Selected cells:', selectedCells.size, 'Clipboard:', clipboard.length);
 
             // Check if we have anything to paste
             if (selectedCells.size === 0) {
@@ -760,6 +776,8 @@ export default function OrdersListClientV3() {
 
             // Prefer internal clipboard (for copying within the same page)
             if (clipboard.length > 0) {
+              console.log('📋 Using internal clipboard:', clipboard);
+
               // Use internal clipboard
               const selectedArray = Array.from(selectedCells);
               const updateMap = new Map<string, any>();
@@ -767,6 +785,8 @@ export default function OrdersListClientV3() {
               selectedArray.forEach((cellId, index) => {
                 const [orderId, field] = cellId.split('-');
                 const clipboardValue = clipboard[index % clipboard.length]?.value;
+
+                console.log(`  Pasting into ${field}:`, clipboardValue);
 
                 if (clipboardValue !== undefined) {
                   if (!updateMap.has(orderId)) {
