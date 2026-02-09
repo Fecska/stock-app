@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(move OrderCreateClient.tsx OrdersListClient.tsx)",
+      "Bash(findstr:*)"
+    ]
+  }
+}
