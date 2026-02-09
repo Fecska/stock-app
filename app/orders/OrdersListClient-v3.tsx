@@ -690,6 +690,12 @@ export default function OrdersListClientV3() {
         // If we were dragging, the rectangular selection is already set
         // Either way, just reset the drag state
         setCellDragState({ isMouseDown: false, isDragging: false, startCell: null, anchorCell: cellDragState.anchorCell });
+
+        // Ensure document has focus so keyboard shortcuts work immediately
+        if (document.activeElement && (document.activeElement as HTMLElement).blur) {
+          (document.activeElement as HTMLElement).blur();
+        }
+        document.body.focus();
       }
     };
 
