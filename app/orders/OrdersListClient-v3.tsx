@@ -723,13 +723,27 @@ export default function OrdersListClientV3() {
 
             if (selectedCells.size > 0) {
               const copiedData: {cellId: string, value: any}[] = [];
+              console.log('🔍 Available order IDs (first 5):', orders.slice(0, 5).map(o => ({ id: o.id, type: typeof o.id })));
+
               selectedCells.forEach(cellId => {
+                console.log('  📌 CellId:', cellId);
                 const [orderId, field] = cellId.split('-');
-                const order = orders.find(o => o.id === orderId);
+                console.log('  📌 Parsed - OrderId:', orderId, 'Type:', typeof orderId, 'Field:', field);
+
+                const order = orders.find(o => {
+                  const match = String(o.id) === String(orderId);
+                  console.log('    Comparing:', o.id, '===', orderId, '→', match);
+                  return match;
+                });
+
+                console.log('  📌 Order found:', !!order);
+
                 if (order) {
                   const value = (order as any)[field];
-                  console.log(`  Cell ${field}:`, value);
+                  console.log(`  ✅ Cell ${field}:`, value);
                   copiedData.push({ cellId, value });
+                } else {
+                  console.error('  ❌ Order not found for orderId:', orderId);
                 }
               });
 
