@@ -189,10 +189,23 @@ export default function OrdersListClientV3() {
   useEffect(() => {
     if (!currentUser) return;
 
+    console.log('🔌 Setting up realtime subscription...');
     const channel = supabase
       .channel('orders-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
-        loadOrders();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
+        console.log('📡 Realtime update received:', payload.eventType);
+        // Reload orders on any database change
+        setLoading(true);
+        supabase.from('orders').select('*')
+          .order('created_at', { ascending: true })
+          .then(({ data, error }) => {
+            if (error) {
+              console.error('Error reloading orders:', error);
+            } else {
+              setOrders((data as Order[]) || []);
+            }
+            setLoading(false);
+          });
       })
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState();
@@ -209,20 +222,28 @@ export default function OrdersListClientV3() {
         });
         setPresence(newPresence);
       })
-      .subscribe(async (status) => {
+      .subscribe(async (status, err) => {
         if (status === 'SUBSCRIBED') {
+          console.log('✅ Realtime connected successfully');
           await channel.track({
             user_id: currentUser.id,
             user_email: currentUser.email,
             online_at: new Date().toISOString(),
           });
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error('❌ Realtime channel error:', err);
+        } else if (status === 'TIMED_OUT') {
+          console.warn('⏱️ Realtime connection timed out');
+        } else if (status === 'CLOSED') {
+          console.log('🔌 Realtime connection closed');
         }
       });
 
     return () => {
+      console.log('🔌 Cleaning up realtime subscription...');
       supabase.removeChannel(channel);
     };
-  }, [loadOrders, currentUser]);
+  }, [currentUser]);
 
   // Mouse handlers for resizing
   const handleMouseDown = (column: string, e: React.MouseEvent) => {
