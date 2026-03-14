@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { supabase } from '@/app/lib/supabaseClient';
 import { Zone } from '@/app/types/database';
 
@@ -12,6 +12,7 @@ interface OrderFormProps {
 export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [userLoading, setUserLoading] = useState(true);
 
   // Form fields
   const [planeRegistration, setPlaneRegistration] = useState('');
@@ -22,13 +23,28 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
   const [quantity, setQuantity] = useState('1');
   const [mechanicNotes, setMechanicNotes] = useState('');
 
+  // Auto-fill Ordered By from logged-in user
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) {
+        const name =
+          user.user_metadata?.full_name ||
+          user.user_metadata?.name ||
+          user.email ||
+          '';
+        setOrderedBy(name);
+      }
+      setUserLoading(false);
+    });
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSaving(true);
 
     // Validate required fields
-    if (!nrcNumber || !partNo || !orderedBy || !zone || !planeRegistration) {
+    if (!nrcNumber || !partNo || !zone || !planeRegistration) {
       setError('Please fill in all required fields');
       setSaving(false);
       return;
@@ -161,16 +177,20 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <div>
-          <label style={labelStyle}>
-            Ordered By * <span style={{ color: 'crimson' }}>⚠</span>
-          </label>
+          <label style={labelStyle}>Ordered By</label>
           <input
             value={orderedBy}
             onChange={(e) => setOrderedBy(e.target.value)}
-            placeholder="John Doe, ABC Aviation, etc."
-            style={inputStyle}
-            required
+            placeholder={userLoading ? 'Loading...' : 'Will be prefilled by logged-in person details'}
+            style={{
+              ...inputStyle,
+              color: orderedBy ? '#333' : '#999',
+              background: '#fafafa',
+            }}
           />
+          <span style={{ fontSize: 12, color: '#aaa', marginTop: 4, display: 'block' }}>
+            Auto-filled from your account · you can edit if needed
+          </span>
         </div>
 
         <div>
