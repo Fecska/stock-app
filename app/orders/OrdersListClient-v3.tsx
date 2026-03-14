@@ -169,12 +169,18 @@ export default function OrdersListClientV3() {
         query = query.eq('status', statusFilter);
       }
 
-      query = query.order('created_at', { ascending: true });
-
       const { data, error } = await query;
 
       if (error) throw error;
-      setOrders((data as Order[]) || []);
+
+      // Sort by order_no numerically (1, 2, 3... not 1, 10, 11, 2...)
+      const sortedOrders = ((data as Order[]) || []).sort((a, b) => {
+        const numA = parseInt(a.order_no) || 0;
+        const numB = parseInt(b.order_no) || 0;
+        return numA - numB;
+      });
+
+      setOrders(sortedOrders);
     } catch (error) {
       console.error('Error loading orders:', error);
     }
@@ -207,13 +213,18 @@ export default function OrdersListClientV3() {
         // Reload orders on any database change
         setLoading(true);
         supabase.from('orders').select('*')
-          .order('created_at', { ascending: true })
           .then(({ data, error }) => {
             if (!isSubscribed) return;
             if (error) {
               console.error('Error reloading orders:', error);
             } else {
-              setOrders((data as Order[]) || []);
+              // Sort by order_no numerically
+              const sortedOrders = ((data as Order[]) || []).sort((a, b) => {
+                const numA = parseInt(a.order_no) || 0;
+                const numB = parseInt(b.order_no) || 0;
+                return numA - numB;
+              });
+              setOrders(sortedOrders);
             }
             setLoading(false);
           });
@@ -416,8 +427,7 @@ export default function OrdersListClientV3() {
       // STEP 1: Create backup before deleting
       const { data: allOrders, error: fetchError } = await supabase
         .from('orders')
-        .select('*')
-        .order('created_at', { ascending: true });
+        .select('*');
 
       if (fetchError) throw fetchError;
 
@@ -521,6 +531,7 @@ export default function OrdersListClientV3() {
           <table>
             <thead>
               <tr>
+                <th>Order #</th>
                 <th>Part Number</th>
                 <th>NRC Number</th>
                 <th>Ordered By</th>
@@ -532,6 +543,7 @@ export default function OrdersListClientV3() {
             <tbody>
               ${dataToPrint.map(order => `
                 <tr>
+                  <td>#${order.order_no || order.id.slice(0, 8)}</td>
                   <td>${order.part_no || '-'}</td>
                   <td>${order.nrc_number || '-'}</td>
                   <td>${order.ordered_by || '-'}</td>
@@ -1241,10 +1253,6 @@ export default function OrdersListClientV3() {
           ))}
         </select>
 
-        <button onClick={() => router.push('/create-order')} style={{ ...buttonStyle, background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', color: 'white', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span>➕</span> New Order
-        </button>
-
         <button onClick={exportToExcel} style={{ ...buttonStyle, background: '#4caf50', color: 'white' }}>
           📊 Export to Excel
         </button>
@@ -1428,7 +1436,7 @@ export default function OrdersListClientV3() {
                     }}
                   />
                 </ResizableHeader>
-                <ResizableHeader column="number" width={columnWidths.number} sortable={false}>#</ResizableHeader>
+                <ResizableHeader column="number" width={columnWidths.number} sortable={false}>ORDER #</ResizableHeader>
                 <ResizableHeader column="part_no" width={columnWidths.part_no}>Part No.</ResizableHeader>
                 <ResizableHeader column="nrc_number" width={columnWidths.nrc_number}>NRC Number</ResizableHeader>
                 <ResizableHeader column="ordered_by" width={columnWidths.ordered_by}>Ordered By</ResizableHeader>
@@ -1489,7 +1497,28 @@ export default function OrdersListClientV3() {
                     if (!value.trim()) return;
 
                     try {
+                      // Get the next order number by finding the max order_no
+                      const { data: allOrders } = await supabase
+                        .from('orders')
+                        .select('order_no');
+
+                      let nextOrderNo = '1';
+                      if (allOrders && allOrders.length > 0) {
+                        const numericOrderNos = allOrders
+                          .map(o => {
+                            const num = parseInt(o.order_no);
+                            return isNaN(num) ? 0 : num;
+                          })
+                          .filter(n => n > 0);
+
+                        if (numericOrderNos.length > 0) {
+                          const maxOrderNo = Math.max(...numericOrderNos);
+                          nextOrderNo = String(maxOrderNo + 1);
+                        }
+                      }
+
                       const newOrder = {
+                        order_no: nextOrderNo,
                         [field]: value.trim(),
                         status: 'PENDING',
                         ordered_date: new Date().toISOString().split('T')[0],
@@ -1590,13 +1619,14 @@ export default function OrdersListClientV3() {
                         width: columnWidths.number,
                         cursor: 'pointer',
                         userSelect: 'none',
-                        backgroundColor: isRowSelected ? '#E3F2FD' : 'transparent'
+                        backgroundColor: isRowSelected ? '#E3F2FD' : 'transparent',
+                        color: '#4169e1'
                       }}
                       onMouseDown={(e) => handleRowNumberMouseDown(index, e)}
                       onMouseEnter={() => handleRowNumberMouseEnter(index)}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {index + 1}
+                      #{order.order_no || order.id.slice(0, 8)}
                       {isBeingEdited && (
                         <span style={{ marginLeft: 5, fontSize: 10, color: '#ff9800' }} title={`Being edited by ${isBeingEdited.userEmail}`}>
                           👤
@@ -1616,13 +1646,17 @@ export default function OrdersListClientV3() {
                       {order.ordered_date || '-'}
                     </td>
                     <EditableCell order={order} field="eta" type="date" width={columnWidths.eta} editing={editingCell} onClick={handleCellClick} onBlur={handleCellBlur} onUpdate={updateField} selectedCells={selectedCells} onCellMouseDown={handleCellMouseDown} onCellMouseEnter={handleCellMouseEnter} cellFormatting={cellFormatting} hidden={hiddenColumns.has('eta')} />
-                    <td style={{ padding: 10, border: '1px solid #ddd', width: columnWidths.status }}>
+                    <td
+                      style={{ padding: 10, border: '1px solid #ddd', width: columnWidths.status }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <select
                         value={order.status || 'PENDING'}
                         onChange={(e) => {
                           e.stopPropagation();
                           updateField(order.id, 'status', e.target.value);
                         }}
+                        onClick={(e) => e.stopPropagation()}
                         style={{
                           padding: 8,
                           border: '1px solid #999',

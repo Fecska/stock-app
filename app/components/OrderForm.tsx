@@ -17,36 +17,57 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
   const [planeRegistration, setPlaneRegistration] = useState('');
   const [nrcNumber, setNrcNumber] = useState('');
   const [partNo, setPartNo] = useState('');
-  const [altPn, setAltPn] = useState('');
   const [orderedBy, setOrderedBy] = useState('');
   const [zone, setZone] = useState<Zone>('');
-  const [note, setNote] = useState('');
-  const [orderedDate, setOrderedDate] = useState('');
-  const [eta, setEta] = useState('');
-  const [stockDeb, setStockDeb] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [mechanicNotes, setMechanicNotes] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSaving(true);
 
-    const orderNo = `ORD-${Date.now()}`;
+    // Validate required fields
+    if (!nrcNumber || !partNo || !orderedBy || !zone || !planeRegistration) {
+      setError('Please fill in all required fields');
+      setSaving(false);
+      return;
+    }
+
+    // Get the next order number by finding the max order_no
+    const { data: allOrders, error: fetchError } = await supabase
+      .from('orders')
+      .select('order_no');
+
+    let nextOrderNo = '1';
+    if (allOrders && allOrders.length > 0) {
+      // Find the highest numeric order_no
+      const numericOrderNos = allOrders
+        .map(o => {
+          const num = parseInt(o.order_no);
+          return isNaN(num) ? 0 : num;
+        })
+        .filter(n => n > 0);
+
+      if (numericOrderNos.length > 0) {
+        const maxOrderNo = Math.max(...numericOrderNos);
+        nextOrderNo = String(maxOrderNo + 1);
+      }
+    }
 
     const { data, error: insertError } = await supabase
       .from('orders')
       .insert([
         {
-          order_no: orderNo,
-          part_no: partNo.trim() || null,
-          nrc_number: nrcNumber.trim() || null,
-          ordered_by: orderedBy.trim() || null,
-          plane_registration: planeRegistration.trim() || null,
-          zone: zone || null,
-          note: note.trim() || null,
-          alt_pn: altPn.trim() || null,
-          stock_deb: stockDeb.trim() || null,
-          ordered_date: orderedDate || null,
-          eta: eta || null,
+          order_no: nextOrderNo,
+          part_no: partNo.trim(),
+          nrc_number: nrcNumber.trim(),
+          ordered_by: orderedBy.trim(),
+          plane_registration: planeRegistration.trim(),
+          zone: zone,
+          quantity: parseInt(quantity) || 1,
+          mechanic_notes: mechanicNotes.trim() || null,
+          ordered_date: new Date().toISOString().split('T')[0], // Today's date
           status: 'PENDING',
         },
       ])
@@ -60,6 +81,7 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
       return;
     }
 
+    // Call success callback and close modal
     onSuccess(data.id);
   };
 
@@ -92,14 +114,14 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
         maxWidth: 700,
       }}
     >
-      <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Új Rendelés Létrehozása</h2>
+      <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>Create New Order</h2>
 
       {error && <p style={{ color: 'crimson', margin: 0, fontSize: 14 }}>{error}</p>}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <div>
           <label style={labelStyle}>
-            Repülő Azonosító * <span style={{ color: 'crimson' }}>⚠</span>
+            Plane Registration * <span style={{ color: 'crimson' }}>⚠</span>
           </label>
           <input
             value={planeRegistration}
@@ -112,7 +134,7 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
 
         <div>
           <label style={labelStyle}>
-            NRC Szám * <span style={{ color: 'crimson' }}>⚠</span>
+            NRC Number * <span style={{ color: 'crimson' }}>⚠</span>
           </label>
           <input
             value={nrcNumber}
@@ -126,7 +148,7 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
 
       <div>
         <label style={labelStyle}>
-          Alkatrész Szám / Leírás * <span style={{ color: 'crimson' }}>⚠</span>
+          Part Number * <span style={{ color: 'crimson' }}>⚠</span>
         </label>
         <input
           value={partNo}
@@ -139,77 +161,53 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <div>
-          <label style={labelStyle}>Alternatív Alkatrész Szám</label>
-          <input
-            value={altPn}
-            onChange={(e) => setAltPn(e.target.value)}
-            placeholder="ALT1234"
-            style={inputStyle}
-          />
-        </div>
-
-        <div>
-          <label style={labelStyle}>Rendelő (Név/Cég)</label>
+          <label style={labelStyle}>
+            Ordered By * <span style={{ color: 'crimson' }}>⚠</span>
+          </label>
           <input
             value={orderedBy}
             onChange={(e) => setOrderedBy(e.target.value)}
             placeholder="John Doe, ABC Aviation, etc."
             style={inputStyle}
+            required
           />
         </div>
-      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 16 }}>
         <div>
-          <label style={labelStyle}>Zóna</label>
-          <select value={zone} onChange={(e) => setZone(e.target.value as Zone)} style={inputStyle}>
-            <option value="">Nincs</option>
-            <option value="A">A</option>
-            <option value="B">B</option>
+          <label style={labelStyle}>
+            Zone * <span style={{ color: 'crimson' }}>⚠</span>
+          </label>
+          <select value={zone} onChange={(e) => setZone(e.target.value as Zone)} style={inputStyle} required>
+            <option value="">-- Select Zone --</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
           </select>
-        </div>
-
-        <div>
-          <label style={labelStyle}>Stock Deb</label>
-          <input
-            value={stockDeb}
-            onChange={(e) => setStockDeb(e.target.value)}
-            placeholder="-15, 2024.04.27, etc."
-            style={inputStyle}
-          />
         </div>
       </div>
 
       <div>
-        <label style={labelStyle}>Megjegyzés</label>
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Urgen, Routine check, Parts for next week, etc."
-          style={{ ...inputStyle, minHeight: 80, resize: 'vertical' }}
+        <label style={labelStyle}>Quantity</label>
+        <input
+          type="number"
+          min="1"
+          value={quantity}
+          onChange={(e) => setQuantity(e.target.value)}
+          placeholder="1"
+          style={inputStyle}
         />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-        <div>
-          <label style={labelStyle}>Rendelés Dátuma</label>
-          <input
-            type="date"
-            value={orderedDate}
-            onChange={(e) => setOrderedDate(e.target.value)}
-            style={inputStyle}
-          />
-        </div>
-
-        <div>
-          <label style={labelStyle}>Becsült Érkezés (ETA)</label>
-          <input
-            type="date"
-            value={eta}
-            onChange={(e) => setEta(e.target.value)}
-            style={inputStyle}
-          />
-        </div>
+      <div>
+        <label style={labelStyle}>Mechanic Notes</label>
+        <textarea
+          value={mechanicNotes}
+          onChange={(e) => setMechanicNotes(e.target.value)}
+          placeholder="Additional notes for mechanics..."
+          style={{ ...inputStyle, minHeight: 80, resize: 'vertical' }}
+        />
       </div>
 
       <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
@@ -228,7 +226,7 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
             fontSize: 14,
           }}
         >
-          {saving ? 'Létrehozás...' : '✓ Rendelés Létrehozása'}
+          {saving ? 'Creating...' : '✓ Create Order'}
         </button>
 
         <button
@@ -245,7 +243,7 @@ export function OrderForm({ onClose, onSuccess }: OrderFormProps) {
             fontSize: 14,
           }}
         >
-          ✕ Mégse
+          ✕ Cancel
         </button>
       </div>
     </form>

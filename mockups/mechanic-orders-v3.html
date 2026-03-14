@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mechanic Orders - Split Screen (V3)</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            height: calc(100vh - 40px);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .header {
+            background: white;
+            padding: 20px 24px;
+            border-radius: 14px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            flex-shrink: 0;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .header h1 {
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .zone-dropdown {
+            padding: 8px 16px;
+            border: 2px solid #ddd;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .zone-dropdown:focus {
+            border-color: #4169e1;
+        }
+
+        .filter-checkboxes {
+            display: flex;
+            gap: 16px;
+            padding: 12px 0;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .checkbox-label input[type="checkbox"] {
+            cursor: pointer;
+            width: 18px;
+            height: 18px;
+        }
+
+        .split-container {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 20px;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .orders-list {
+            background: white;
+            border-radius: 14px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .list-header {
+            padding: 16px 20px;
+            border-bottom: 2px solid #f0f0f0;
+            font-weight: 700;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #666;
+        }
+
+        .list-items {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .list-item {
+            padding: 16px 20px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .list-item:hover {
+            background: #f9f9f9;
+        }
+
+        .list-item.active {
+            background: #e3f2fd;
+            border-left: 4px solid #4169e1;
+        }
+
+        .item-order {
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 4px;
+        }
+
+        .item-part {
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 4px;
+        }
+
+        .item-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .item-plane {
+            font-size: 12px;
+            color: #999;
+        }
+
+        .status-badge {
+            padding: 3px 8px;
+            border-radius: 4px;
+            color: white;
+            font-size: 10px;
+            font-weight: 800;
+        }
+
+        .status-ready {
+            background: #3cb371;
+        }
+
+        .status-issued {
+            background: #00ced1;
+        }
+
+        .order-details {
+            background: white;
+            border-radius: 14px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .details-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #f0f0f0;
+            margin-bottom: 24px;
+        }
+
+        .details-title {
+            font-size: 24px;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .section-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #999;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 16px;
+            margin-top: 24px;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .info-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .field-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #999;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .field-value {
+            font-size: 15px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .notes-box {
+            background: #f9f9f9;
+            padding: 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            color: #555;
+            line-height: 1.6;
+            margin-bottom: 24px;
+        }
+
+        .mechanic-textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: inherit;
+            resize: vertical;
+            outline: none;
+            min-height: 100px;
+        }
+
+        .mechanic-textarea:focus {
+            border-color: #4169e1;
+        }
+
+        .save-btn {
+            margin-top: 12px;
+            padding: 10px 20px;
+            background: #4169e1;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .save-btn:hover {
+            background: #2952cc;
+        }
+
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #999;
+        }
+
+        .empty-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-top">
+                <h1>Mechanic Orders - Split Screen</h1>
+                <select class="zone-dropdown">
+                    <option>Zone A</option>
+                    <option>Zone B</option>
+                    <option>Zone C</option>
+                    <option>Zone D</option>
+                    <option>Zone E</option>
+                </select>
+            </div>
+            <div class="filter-checkboxes">
+                <label class="checkbox-label">
+                    <input type="checkbox" checked>
+                    Ready to Pick Up
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" checked>
+                    Issued
+                </label>
+            </div>
+        </div>
+
+        <div class="split-container">
+            <!-- Left: Orders List -->
+            <div class="orders-list">
+                <div class="list-header">Order List</div>
+                <div class="list-items">
+                    <div class="list-item active" onclick="selectOrder(1)">
+                        <div class="item-order">#12345</div>
+                        <div class="item-part">ABC-123-456</div>
+                        <div class="item-info">
+                            <span class="status-badge status-ready">Ready to Pick Up</span>
+                            <span class="item-plane">N12345</span>
+                        </div>
+                    </div>
+
+                    <div class="list-item" onclick="selectOrder(2)">
+                        <div class="item-order">#12346</div>
+                        <div class="item-part">DEF-789-012</div>
+                        <div class="item-info">
+                            <span class="status-badge status-issued">Issued</span>
+                            <span class="item-plane">N67890</span>
+                        </div>
+                    </div>
+
+                    <div class="list-item" onclick="selectOrder(3)">
+                        <div class="item-order">#12347</div>
+                        <div class="item-part">GHI-345-678</div>
+                        <div class="item-info">
+                            <span class="status-badge status-ready">Ready to Pick Up</span>
+                            <span class="item-plane">N11111</span>
+                        </div>
+                    </div>
+
+                    <div class="list-item" onclick="selectOrder(4)">
+                        <div class="item-order">#12348</div>
+                        <div class="item-part">JKL-901-234</div>
+                        <div class="item-info">
+                            <span class="status-badge status-issued">Issued</span>
+                            <span class="item-plane">N22222</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Order Details -->
+            <div class="order-details">
+                <div class="details-header">
+                    <div class="details-title">Order #12345</div>
+                    <span class="status-badge status-ready">Ready to Pick Up</span>
+                </div>
+
+                <div class="section-title">Part Information</div>
+                <div class="info-grid">
+                    <div class="info-field">
+                        <div class="field-label">Part Number</div>
+                        <div class="field-value">ABC-123-456</div>
+                    </div>
+                    <div class="info-field">
+                        <div class="field-label">Alt PN</div>
+                        <div class="field-value">XYZ-789</div>
+                    </div>
+                    <div class="info-field">
+                        <div class="field-label">Quantity</div>
+                        <div class="field-value">2</div>
+                    </div>
+                </div>
+
+                <div class="section-title">Order Information</div>
+                <div class="info-grid">
+                    <div class="info-field">
+                        <div class="field-label">NRC Number</div>
+                        <div class="field-value">NRC-2024-001</div>
+                    </div>
+                    <div class="info-field">
+                        <div class="field-label">Ordered By</div>
+                        <div class="field-value">John Smith</div>
+                    </div>
+                    <div class="info-field">
+                        <div class="field-label">Plane Registration</div>
+                        <div class="field-value">N12345</div>
+                    </div>
+                    <div class="info-field">
+                        <div class="field-label">Zone</div>
+                        <div class="field-value">A</div>
+                    </div>
+                </div>
+
+                <div class="section-title">Notes</div>
+                <div class="notes-box">
+                    Urgent - needed for morning flight
+                </div>
+
+                <div class="section-title">Mechanic Note</div>
+                <textarea class="mechanic-textarea" placeholder="Add your notes here..."></textarea>
+                <button class="save-btn">Save Note</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function selectOrder(id) {
+            // Remove active from all
+            document.querySelectorAll('.list-item').forEach(item => {
+                item.classList.remove('active');
+            });
+
+            // Add active to clicked
+            event.currentTarget.classList.add('active');
+
+            // In a real app, this would load the order details
+            console.log('Selected order:', id);
+        }
+    </script>
+</body>
+</html>

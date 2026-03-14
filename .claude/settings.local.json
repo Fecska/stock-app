@@ -3,7 +3,12 @@
     "allow": [
       "Bash(move OrderCreateClient.tsx OrdersListClient.tsx)",
       "Bash(findstr:*)",
-      "Bash(npx vercel:*)"
+      "Bash(npx vercel:*)",
+      "Bash(start:*)",
+      "Bash(node scripts/renumber-orders.js:*)",
+      "Bash(set:*)",
+      "Bash(node embed-screenshots.js:*)",
+      "Bash(supabase:*)"
     ]
   }
 }
